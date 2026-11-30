@@ -704,6 +704,14 @@ export default async function handler(req, res) {
   if (req.headers.authorization !== `Bearer ${CRON_SECRET}`) return res.status(401).json({ error: "Unauthorized" });
   // noCc: true sends the weekly to Mark only (for test sends), skipping BD_WEEKLY_CC.
   const { type, noCc } = req.body || {};
+  // Pause switch (Mark, 30 Nov 2026): set BD_EMAILS_PAUSED=1 in the Vercel env to stop every BD email. cron-job.org keeps calling and
+  // gets a normal 200, so it does not report failures. The monthly KPI snapshot is not an email and still runs on the 1st (it feeds the
+  // Trend table). Delete the variable (and redeploy) to switch the emails back on.
+  if (process.env.BD_EMAILS_PAUSED === "1") {
+    if (type === "auto" && now().getDate() === 1) await recordSnapshot();
+    console.log("BD emails paused (BD_EMAILS_PAUSED=1): nothing sent");
+    return res.status(200).json({ sent: false, paused: true });
+  }
   try {
     // "auto": daily every day, plus weekly on Mondays and monthly on the 1st — one scheduler job covers all three
     let types = [type];
